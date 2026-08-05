@@ -3,6 +3,7 @@ class_name NavigationChunk2d
 extends Node2D
 
 static var instance: NavigationChunk2d = null
+static var dirty_chunks: Dictionary = {}
 
 @export_category("Editor Preview")
 ## Toggle inside the editor only, To rebake at runtime use NavigationChunk2d.notify_change(obj_global_position) to rebake at correct chunk.
@@ -81,6 +82,22 @@ static func notify_change(world_position: Vector2) -> void:
 		instance._handle_world_change(world_position)
 	else:
 		printerr("NavigationChunk2d Addon Error: notify_change() invoked, but no active instance found in the active Scene Tree!")
+
+
+static func is_path_invalid(agent_position: Vector2, path_timestamp: float) -> bool:
+	if not is_instance_valid(instance):
+		return false
+
+	var chunk_size: float = instance.instance.chunk_size_px
+	var my_chunk_x := floori(agent_position.x / chunk_size)
+	var my_chunk_y := floori(agent_position.y / chunk_size)
+	var chunk_key := "%d_%d" % [my_chunk_x, my_chunk_y]
+
+	if dirty_chunks.has(chunk_key):
+		var chunk_last_bake_time: float = dirty_chunks[chunk_key]
+		return chunk_last_bake_time > path_timestamp
+
+	return false
 
 
 func _enter_tree() -> void:
@@ -236,6 +253,9 @@ func _process_next_bake_in_queue() -> void:
 func _on_chunk_bake_completed(region: NavigationRegion2D) -> void:
 	baking_queue.erase(region)
 	is_queue_processing = false
+
+	var chunk_key = region.name.replace("NavChunk_", "")
+	dirty_chunks[chunk_key] = Time.get_ticks_msec()
 	
 	if is_inside_tree():
 		if edge_baking_delay > 0:
