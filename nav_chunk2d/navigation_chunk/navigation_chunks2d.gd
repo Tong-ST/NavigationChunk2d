@@ -7,20 +7,17 @@ static var dirty_chunks: Dictionary = {}
 
 @export_category("Editor Preview")
 ## Toggle inside the editor only, To rebake at runtime use NavigationChunk2d.notify_change(obj_global_position) to rebake at correct chunk.
-@export var bake_preview: bool = false:
-	set(_v):
-		if Engine.is_editor_hint():
-			_force_global_rebake()
+@export var bake_preview: bool = true
 
 @export_category("Chunk Setup")
 ## The absolute width and height size of each chunk grid partition in pixels.
-@export var chunk_size_px: float = 512.0:
+@export var chunk_size_px: Vector2 = Vector2(1024, 1024):
 	set(v): chunk_size_px = v; _queue_editor_rebuild()
 ## Total number of procedural chunk sectors to generate horizontally along the X axis.
-@export var world_width_chunks: int = 4:
+@export var world_width_chunks: int = 2:
 	set(v): world_width_chunks = v; _queue_editor_rebuild()
 ## Total number of procedural chunk sectors to generate vertically along the Y axis.
-@export var world_height_chunks: int = 4:
+@export var world_height_chunks: int = 2:
 	set(v): world_height_chunks = v; _queue_editor_rebuild()
 ## Pixel range near chunk margins. Objects built within this boundary trigger multi-chunk bakes.
 @export var edge_threshold: float = 32.0
@@ -75,6 +72,8 @@ var chunk_lookup: Dictionary = {}
 var baking_queue: Array[NavigationRegion2D] = []
 var debounce_timers: Dictionary = {}
 var is_queue_processing: bool = false
+var chunk_last_request_time: Dictionary = {}
+var chunk_last_bake_start_time: Dictionary = {}
 
 
 static func notify_change(world_position: Vector2) -> void:
@@ -84,13 +83,13 @@ static func notify_change(world_position: Vector2) -> void:
 		printerr("NavigationChunk2d Addon Error: notify_change() invoked, but no active instance found in the active Scene Tree!")
 
 
-static func is_path_invalid(agent_position: Vector2, path_timestamp: float) -> bool:
+static func is_agent_in_baking_chunk(agent_position: Vector2, path_timestamp: float) -> bool:
 	if not is_instance_valid(instance):
 		return false
 
-	var chunk_size: float = instance.instance.chunk_size_px
-	var my_chunk_x := floori(agent_position.x / chunk_size)
-	var my_chunk_y := floori(agent_position.y / chunk_size)
+	var chunk_size: Vector2 = instance.instance.chunk_size_px
+	var my_chunk_x := floori(agent_position.x / chunk_size.x)
+	var my_chunk_y := floori(agent_position.y / chunk_size.y)
 	var chunk_key := "%d_%d" % [my_chunk_x, my_chunk_y]
 
 	if dirty_chunks.has(chunk_key):
@@ -138,8 +137,8 @@ func _create_and_initialize_chunk(chunk_x: int, chunk_y: int) -> void:
 	chunk.bake_finished.connect(_on_chunk_bake_completed.bind(chunk))
 	
 	var nav_poly := NavigationPolygon.new()
-	var chunk_origin := Vector2(chunk_x, chunk_y) * chunk_size_px
-	var expanded_rect := Rect2(chunk_origin, Vector2(chunk_size_px, chunk_size_px)).grow(chunk_overlap_bleed)
+	var chunk_origin := Vector2(chunk_x * chunk_size_px.x, chunk_y * chunk_size_px.y)
+	var expanded_rect := Rect2(chunk_origin, chunk_size_px).grow(chunk_overlap_bleed)
 
 	chunk.navigation_layers = nav_layer_mark
 	chunk.use_edge_connections = use_edge_connections
@@ -165,49 +164,52 @@ func _create_and_initialize_chunk(chunk_x: int, chunk_y: int) -> void:
 	])
 	
 	nav_poly.add_outline(outline)
-	#nav_poly.make_polygons_from_outlines()
 	
 	chunk.navigation_polygon = nav_poly
 	
 	var key := "%d_%d" % [chunk_x, chunk_y]
 	chunk_lookup[key] = chunk
+
+	chunk_last_request_time[key] = Time.get_ticks_msec()
+	chunk_last_bake_start_time[key] = Time.get_ticks_msec()
 	
 	chunk.bake_navigation_polygon(true)
 
 
 func _handle_world_change(change_world_pos: Vector2) -> void:
-	var chunk_x := floori(change_world_pos.x / chunk_size_px)
-	var chunk_y := floori(change_world_pos.y / chunk_size_px)
+	var chunk_x := floori(change_world_pos.x / chunk_size_px.x)
+	var chunk_y := floori(change_world_pos.y / chunk_size_px.y)
 	
 	var chunks_to_bake: Array[Vector2i] = [Vector2i(chunk_x, chunk_y)]
 	
 	@warning_ignore("narrowing_conversion")
-	var local_x := posmod(change_world_pos.x, chunk_size_px)
+	var local_x := posmod(change_world_pos.x, chunk_size_px.x)
 	@warning_ignore("narrowing_conversion")
-	var local_y := posmod(change_world_pos.y, chunk_size_px)
+	var local_y := posmod(change_world_pos.y, chunk_size_px.y)
 	
 	if local_x < edge_threshold:
 		chunks_to_bake.append(Vector2i(chunk_x - 1, chunk_y))
-	elif local_x > (chunk_size_px - edge_threshold):
+	elif local_x > (chunk_size_px.x - edge_threshold):
 		chunks_to_bake.append(Vector2i(chunk_x + 1, chunk_y))
 		
 	if local_y < edge_threshold:
 		chunks_to_bake.append(Vector2i(chunk_x, chunk_y - 1))
-	elif local_y > (chunk_size_px - edge_threshold):
+	elif local_y > (chunk_size_px.y - edge_threshold):
 		chunks_to_bake.append(Vector2i(chunk_x, chunk_y + 1))
 		
 	if local_x < edge_threshold and local_y < edge_threshold:
 		chunks_to_bake.append(Vector2i(chunk_x - 1, chunk_y - 1))
-	elif local_x > (chunk_size_px - edge_threshold) and local_y < edge_threshold:
+	elif local_x > (chunk_size_px.x - edge_threshold) and local_y < edge_threshold:
 		chunks_to_bake.append(Vector2i(chunk_x + 1, chunk_y - 1))
-	elif local_x < edge_threshold and local_y > (chunk_size_px - edge_threshold):
+	elif local_x < edge_threshold and local_y > (chunk_size_px.y - edge_threshold):
 		chunks_to_bake.append(Vector2i(chunk_x - 1, chunk_y + 1))
-	elif local_x > (chunk_size_px - edge_threshold) and local_y > (chunk_size_px - edge_threshold):
+	elif local_x > (chunk_size_px.x - edge_threshold) and local_y > (chunk_size_px.y - edge_threshold):
 		chunks_to_bake.append(Vector2i(chunk_x + 1, chunk_y + 1))
 
 	for coord in chunks_to_bake:
 		var key := "%d_%d" % [coord.x, coord.y]
 		if chunk_lookup.has(key):
+			chunk_last_request_time[key] = Time.get_ticks_msec()
 			_request_debounced_bake(key)
 
 
@@ -245,7 +247,10 @@ func _process_next_bake_in_queue() -> void:
 	var next_chunk = baking_queue[0]
 	if next_chunk.is_baking(): 
 		return
-		
+
+	var chunk_key = next_chunk.name.replace("NavChunk_", "")
+	chunk_last_bake_start_time[chunk_key] = Time.get_ticks_msec()
+
 	is_queue_processing = true
 	next_chunk.bake_navigation_polygon(true)
 
@@ -256,6 +261,14 @@ func _on_chunk_bake_completed(region: NavigationRegion2D) -> void:
 
 	var chunk_key = region.name.replace("NavChunk_", "")
 	dirty_chunks[chunk_key] = Time.get_ticks_msec()
+
+	var last_req: float = chunk_last_request_time.get(chunk_key, 0.0)
+	var bake_start: float = chunk_last_bake_start_time.get(chunk_key, 0.0)
+
+	if last_req > bake_start:
+		if not baking_queue.has(region):
+			baking_queue.append(region)
+
 	
 	if is_inside_tree():
 		if edge_baking_delay > 0:
@@ -275,11 +288,5 @@ func _parse_coords_from_name(node_name: String) -> Vector2i:
 func _queue_editor_rebuild() -> void:
 	if not Engine.is_editor_hint() or not is_inside_tree(): 
 		return
-	call_deferred("_rebuild_chunks_layout")
-
-
-func _force_global_rebake() -> void:
-	for chunk in chunk_lookup.values():
-		if is_instance_valid(chunk):
-			chunk.bake_navigation_polygon(false)
-	update_configuration_warnings()
+	if bake_preview:
+		call_deferred("_rebuild_chunks_layout")
