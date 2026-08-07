@@ -1,6 +1,7 @@
 # Dynamic 2D Navigation Chunk Grid for Godot 4 🧭
 
 An plug-and-play chunked 2D navigation grid addon for Godot 4. It is specifically designed for my city builders project.
+Includes both a `NavigationRegion2D` implementation (`NavigationChunk2d`) and a low-level `NavigationServer2D` implementation (`NavigationChunk2dServer`).
 
 ## Features
 - **Rebake at runtime** You can bake navigation region at runtime by call `NavigationChunk2d.notify_change(obj_global_posotion)` to bake at correct world chunk.
@@ -21,7 +22,7 @@ An plug-and-play chunked 2D navigation grid addon for Godot 4. It is specificall
 ## How to Use
 
 ### 1. Set Up the Hierarchy
-Create a node structure in your scene. You can add the custom `NavigationChunk` node anywhere—its parentage does not matter. Leave its child tree completely empty, as it populates itself procedurally.
+Create a node structure in your scene. You can add either `NavigationChunk2d` or `NavigationChunk2dServer` anywhere—its parentage does not matter. Leave its child tree completely empty, as it populates itself procedurally.
 
 ```text
 📦 World (Node2D)
@@ -50,6 +51,8 @@ func place_building() -> void:
     
     # 2. Call re-bake on correct chunk base on global_position.
     NavigationChunk2d.notify_change(new_house.global_position)
+    # or if using low-level server variant:
+    # NavigationChunk2dServer.notify_change(new_house.global_position)
 ```
 
 ## Configuration Parameters
