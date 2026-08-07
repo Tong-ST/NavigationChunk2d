@@ -32,6 +32,8 @@ static var dirty_chunks: Dictionary = {}
 	set(v): nav_parsed_geo_type = v; _queue_editor_rebuild()
 @export var nav_source_geo_mode := NavigationPolygon.SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN:
 	set(v): nav_source_geo_mode = v; _queue_editor_rebuild()
+## Optional subtree root used for source-geometry parsing. Leave empty to parse from current scene root.
+@export var nav_parse_scope_root: NodePath
 ## Using with Source geometry by group mode, e.g. create new global Groups name "nav_obstacles" and add node you want to bake with this nav to that groups.
 @export var nav_source_group_name: StringName = &"nav_obstacles":
 	set(v): nav_source_group_name = v; _queue_editor_rebuild()
@@ -315,9 +317,7 @@ func _start_chunk_parse(chunk_key: String) -> void:
 	var source_data := chunk_data["source_data"] as NavigationMeshSourceGeometryData2D
 	source_data.clear()
 
-	var parse_root: Node = get_tree().root
-	if is_instance_valid(get_tree().current_scene):
-		parse_root = get_tree().current_scene
+	var parse_root := _resolve_parse_root()
 
 	NavigationServer2D.parse_source_geometry_data(nav_poly, source_data, parse_root, Callable(self, "_on_chunk_parse_finished").bind(chunk_key))
 
@@ -403,6 +403,18 @@ func _draw() -> void:
 
 func _is_debug_visual_active() -> bool:
 	return debug_visual_in_editor if Engine.is_editor_hint() else debug_visual_in_game
+
+
+func _resolve_parse_root() -> Node:
+	if not nav_parse_scope_root.is_empty():
+		var scoped_root := get_node_or_null(nav_parse_scope_root)
+		if scoped_root != null:
+			return scoped_root
+
+	if is_instance_valid(get_tree().current_scene):
+		return get_tree().current_scene
+
+	return get_tree().root
 
 
 func _queue_editor_rebuild() -> void:

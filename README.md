@@ -59,6 +59,7 @@ func place_building() -> void:
 - **Edge Threshold:** Pixel range near chunk edges. Buildings dropped within this frame automatically trigger a clean multi-chunk synchronized bake.
 - **Nav Cell Size:** Grid voxel layout resolution. Keep this value high (**4.0 or 8.0**) to optimize vertex welding times on mass crowd loops.
 - **Edge Baking Delay:** Number of frames to rest between sequential bakes when multi-chunk updates are queued, smoothing frame rate stutter profiles.
+- **Server Parse Scope Root:** Optional `NodePath` on `NavigationChunk2dServer` that limits source-geometry parsing to a subtree (for example, your `LocalMaps` node). This usually reduces runtime bake CPU cost because the parser no longer traverses the full scene tree.
 - **Server Debug Visual:** `NavigationChunk2dServer` has optional polygon debug draw toggles:
   - `Debug Visual In Editor` = `true` by default
   - `Debug Visual In Game` = `false` by default (no runtime debug draw overhead unless enabled)
