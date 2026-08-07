@@ -68,6 +68,30 @@ static var dirty_chunks: Dictionary = {}
 ## Number of physics frames to forcefully rest/wait before cooking subsequent queued chunks on near edge updates to reduce process frame when update multiple chunk at one.
 @export var edge_baking_delay: int = 15
 
+@export_category("Debug Visual")
+## Draw baked chunk polygons in editor viewport.
+@export var debug_visual_in_editor: bool = true:
+	set(v):
+		debug_visual_in_editor = v
+		queue_redraw()
+## Draw baked chunk polygons while game is running. Keep disabled for zero runtime debug overhead.
+@export var debug_visual_in_game: bool = false:
+	set(v):
+		debug_visual_in_game = v
+		queue_redraw()
+@export var debug_fill_color: Color = Color(0.2, 0.8, 1.0, 0.15):
+	set(v):
+		debug_fill_color = v
+		queue_redraw()
+@export var debug_outline_color: Color = Color(0.1, 0.6, 1.0, 0.9):
+	set(v):
+		debug_outline_color = v
+		queue_redraw()
+@export var debug_outline_width: float = 1.5:
+	set(v):
+		debug_outline_width = maxf(v, 0.1)
+		queue_redraw()
+
 var chunk_lookup: Dictionary = {}
 var baking_queue: Array[String] = []
 var debounce_deadline_msec: Dictionary = {}
@@ -147,6 +171,7 @@ func _rebuild_chunks_layout() -> void:
 			_create_and_initialize_chunk(x, y)
 
 	_process_next_bake_in_queue()
+	queue_redraw()
 
 
 func _cleanup_regions() -> void:
@@ -342,7 +367,42 @@ func _on_chunk_bake_completed(chunk_key: String) -> void:
 	else:
 		next_bake_allowed_msec = now
 
+	queue_redraw()
 	call_deferred("_process_next_bake_in_queue")
+
+
+func _draw() -> void:
+	if not _is_debug_visual_active():
+		return
+
+	for chunk_data in chunk_lookup.values():
+		var nav_poly := chunk_data.get("nav_poly") as NavigationPolygon
+		if nav_poly == null:
+			continue
+
+		var vertices: PackedVector2Array = nav_poly.vertices
+		var polygon_count := nav_poly.get_polygon_count()
+		for polygon_idx in range(polygon_count):
+			var polygon_indices: PackedInt32Array = nav_poly.get_polygon(polygon_idx)
+			if polygon_indices.size() < 3:
+				continue
+
+			var local_polygon := PackedVector2Array()
+			for vertex_index in polygon_indices:
+				if vertex_index >= 0 and vertex_index < vertices.size():
+					local_polygon.append(to_local(vertices[vertex_index]))
+
+			if local_polygon.size() < 3:
+				continue
+
+			draw_colored_polygon(local_polygon, debug_fill_color)
+			var border := local_polygon.duplicate()
+			border.append(local_polygon[0])
+			draw_polyline(border, debug_outline_color, debug_outline_width, true)
+
+
+func _is_debug_visual_active() -> bool:
+	return debug_visual_in_editor if Engine.is_editor_hint() else debug_visual_in_game
 
 
 func _queue_editor_rebuild() -> void:
@@ -350,3 +410,5 @@ func _queue_editor_rebuild() -> void:
 		return
 	if bake_preview:
 		call_deferred("_rebuild_chunks_layout")
+	else:
+		queue_redraw()
