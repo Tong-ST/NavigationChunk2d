@@ -1,12 +1,12 @@
 @tool
-class_name NavigationChunk2d
+class_name NavChunk2d
 extends Node2D
 
-static var instance: NavigationChunk2d = null
+static var instance: NavChunk2d = null
 static var dirty_chunks: Dictionary = {}
 
 @export_category("Editor Preview")
-## Toggle inside the editor only, To rebake at runtime use NavigationChunk2d.notify_change(obj_global_position) to rebake at correct chunk.
+## Toggle inside the editor only, To rebake at runtime use NavChunk2d.notify_change(obj_global_position) to rebake at correct chunk.
 @export var bake_preview: bool = true
 
 @export_category("Chunk Setup")
@@ -80,14 +80,14 @@ static func notify_change(world_position: Vector2) -> void:
 	if is_instance_valid(instance):
 		instance._handle_world_change(world_position)
 	else:
-		printerr("NavigationChunk2d Addon Error: notify_change() invoked, but no active instance found in the active Scene Tree!")
+		printerr("NavChunk2d Addon Error: notify_change() invoked, but no active instance found in the active Scene Tree!")
 
 
 static func is_agent_in_baking_chunk(agent_position: Vector2, path_timestamp: float) -> bool:
 	if not is_instance_valid(instance):
 		return false
 
-	var chunk_size: Vector2 = instance.instance.chunk_size_px
+	var chunk_size: Vector2 = instance.chunk_size_px
 	var my_chunk_x := floori(agent_position.x / chunk_size.x)
 	var my_chunk_y := floori(agent_position.y / chunk_size.y)
 	var chunk_key := "%d_%d" % [my_chunk_x, my_chunk_y]
@@ -122,7 +122,10 @@ func _rebuild_chunks_layout() -> void:
 
 	chunk_lookup.clear()
 	baking_queue.clear()
+	debounce_timers.clear()
 	is_queue_processing = false
+	chunk_last_request_time.clear()
+	chunk_last_bake_start_time.clear()
 
 	for x in range(world_width_chunks):
 		for y in range(world_height_chunks):
@@ -221,11 +224,12 @@ func _request_debounced_bake(chunk_key: String) -> void:
 
 	if debounce_timers.has(chunk_key):
 		var old_timer: SceneTreeTimer = debounce_timers[chunk_key]
-		if old_timer:
-			old_timer.timeout.disconnect(_on_debounce_timeout.bind(chunk_key))
+		var old_callback := Callable(self, "_on_debounce_timeout").bind(chunk_key)
+		if old_timer and old_timer.timeout.is_connected(old_callback):
+			old_timer.timeout.disconnect(old_callback)
 
 	var new_timer := get_tree().create_timer(bake_debounce_delay)
-	new_timer.timeout.connect(_on_debounce_timeout.bind(chunk_key))
+	new_timer.timeout.connect(Callable(self, "_on_debounce_timeout").bind(chunk_key))
 	debounce_timers[chunk_key] = new_timer
 
 
