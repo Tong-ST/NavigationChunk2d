@@ -4,6 +4,7 @@ extends Node2D
 
 static var instance: NavChunk2d = null
 static var dirty_chunks: Dictionary = {}
+static var group_name: StringName = &"nav_obstacles"
 
 @export_category("Editor Preview")
 ## Toggle inside the editor only, To rebake at runtime use NavChunk2d.notify_change(obj_global_position) to rebake at correct chunk.
@@ -101,6 +102,7 @@ static func is_agent_in_baking_chunk(agent_position: Vector2, path_timestamp: fl
 
 func _enter_tree() -> void:
 	instance = self
+	group_name = nav_source_group_name
 
 
 func _exit_tree() -> void:

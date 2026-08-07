@@ -52,6 +52,19 @@ func place_building() -> void:
     NavChunk2d.notify_change(new_house.global_position)
 ```
 
+### 4. Use NavChunkStructure (Optional)
+Instead of manually call `Navchunk2d.notify_change(obj_pos)`, You can add `NavChunkStructure` Node to be child of node you want to dynamically rebake everytime that node enter/exit SceneTree.
+
+```text
+ Home
+ └── OtherNode...
+ └── NavChunkStructure (make sure to set layer accordingly with NavChunk2d)
+     └── CollisionShape2d or CollisionPolygon2d
+```
+This node automatically add_to_group with the same group name that you set on main NavChunk2d default with "nav_obstacles"
+
+### ***Reccommend to rebake when necessary e.g. permenent building, structure change, Since it can be heavy, Try using avoidance with Godot NavigationObstacle2d on object that enter/exit tree repeatedly.***
+
 ## Configuration Parameters
 - **Edge Threshold:** Pixel range near chunk edges. Buildings dropped within this frame automatically trigger a clean multi-chunk synchronized bake.
 - **Edge Baking Delay:** Number of frames to rest between sequential bakes when multi-chunk updates are queued, smoothing frame rate stutter profiles.
